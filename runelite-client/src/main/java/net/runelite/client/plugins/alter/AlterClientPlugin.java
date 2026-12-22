@@ -1,0 +1,153 @@
+/*
+ * Copyright (c) 2026, Alter contributors
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED,
+ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ * ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+package net.runelite.client.plugins.alter;
+
+import java.util.Set;
+import javax.inject.Inject;
+import net.runelite.api.Client;
+import net.runelite.api.ItemID;
+import net.runelite.api.Menu;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+
+@PluginDescriptor(
+	name = "Alter Server Support",
+	description = "Fixes axe reversion menu actions on Alter",
+	hidden = true
+)
+public class AlterClientPlugin extends Plugin
+{
+	private static final int ALTER_WORLD_ID = 255;
+	private static final Set<Integer> REVERSION_AXES = Set.of(
+		ItemID.INFERNAL_AXE,
+		ItemID.INFERNAL_AXE_OR,
+		ItemID.INFERNAL_AXE_OR_30347,
+		ItemID.CRYSTAL_AXE);
+
+	@Inject
+	private Client client;
+
+	static boolean isAlterWorld(int worldId)
+	{
+		return worldId == ALTER_WORLD_ID;
+	}
+
+	static boolean isReversionAxe(int itemId)
+	{
+		return REVERSION_AXES.contains(itemId);
+	}
+
+	static int getRevertItemOp(int itemId, String[] inventoryActions)
+	{
+		if (!isReversionAxe(itemId) || inventoryActions == null)
+		{
+			return -1;
+		}
+
+		int checkIndex = getActionIndex(inventoryActions, "Check");
+		if (checkIndex >= 0)
+		{
+			return checkIndex + 1;
+		}
+
+		int revertIndex = getActionIndex(inventoryActions, "Revert");
+		return revertIndex >= 0 ? revertIndex + 1 : -1;
+	}
+
+	private static int getActionIndex(String[] inventoryActions, String action)
+	{
+		for (int i = 0; i < inventoryActions.length; i++)
+		{
+			if (action.equalsIgnoreCase(inventoryActions[i]))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	@Subscribe
+	public void onMenuEntryAdded(MenuEntryAdded event)
+	{
+		if (!isAlterWorld(client.getWorld()))
+		{
+			return;
+		}
+
+		MenuEntry entry = event.getMenuEntry();
+		int itemId = event.getItemId();
+		if (!entry.isItemOp() || !isReversionAxe(itemId))
+		{
+			return;
+		}
+
+		int revertItemOp = getRevertItemOp(itemId, client.getItemDefinition(itemId).getInventoryActions());
+		if (revertItemOp < 1)
+		{
+			return;
+		}
+
+		Menu menu = client.getMenu();
+		boolean keptRevert = false;
+		for (MenuEntry menuEntry : menu.getMenuEntries())
+		{
+			if (menuEntry.getItemId() != itemId ||
+				menuEntry.getParam0() != entry.getParam0() ||
+				menuEntry.getParam1() != entry.getParam1() ||
+				!menuEntry.isItemOp())
+			{
+				continue;
+			}
+
+			if ("Check".equalsIgnoreCase(menuEntry.getOption()))
+			{
+				if (menuEntry.getItemOp() == revertItemOp)
+				{
+					menuEntry.setOption("Revert");
+				}
+				else
+				{
+					menu.removeMenuEntry(menuEntry);
+					continue;
+				}
+			}
+
+			if ("Revert".equalsIgnoreCase(menuEntry.getOption()))
+			{
+				if (menuEntry.getItemOp() != revertItemOp || keptRevert)
+				{
+					menu.removeMenuEntry(menuEntry);
+				}
+				else
+				{
+					keptRevert = true;
+				}
+			}
+		}
+	}
+}
