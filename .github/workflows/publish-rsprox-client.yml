@@ -1,0 +1,80 @@
+name: Publish RSProx client
+
+on:
+  push:
+    branches:
+      - junie/alter-client-changes-1.10.51
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-rsprox-client
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test RSProx bootstrap generator
+        run: python -m unittest discover -s ci -p 'test_create_rsprox_bootstrap.py'
+
+      - name: Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.cache/runelite
+          key: ${{ runner.os }}-rsprox-${{ hashFiles('**/pom.xml', '**/build.sh', '**/pmd-ruleset.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-rsprox-
+
+      - name: Build and test RuneLite
+        run: ./ci/build.sh
+
+      - name: Create RSProx bootstrap
+        run: >-
+          python3 ci/create_rsprox_bootstrap.py
+          --client-jar runelite-client/target/client-1.10.51.jar
+          --repository "${GITHUB_REPOSITORY}"
+          --release-tag "alter-client-${GITHUB_SHA}"
+          --output-dir dist/rsprox
+
+      - name: Publish versioned client and bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="alter-client-${GITHUB_SHA}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" \
+              runelite-client/target/client-1.10.51.jar \
+              dist/rsprox/bootstrap.json \
+              dist/rsprox/bootstrap.json.sha256 \
+              --clobber
+            gh release edit "$tag" --latest
+          else
+            gh release create "$tag" \
+              runelite-client/target/client-1.10.51.jar \
+              dist/rsprox/bootstrap.json \
+              dist/rsprox/bootstrap.json.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "Alter RuneLite client ${GITHUB_SHA::12}" \
+              --notes "Automated RuneLite 1.10.51 build for the Alter RSProx target." \
+              --latest
+          fi

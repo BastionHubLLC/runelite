@@ -47,6 +47,8 @@ class ChatInputManager
 	private static final String RUNELITE_COMMAND = "runeliteCommand";
 	private static final String CHATBOX_INPUT = "chatboxInput";
 	private static final String PRIVATE_MESSAGE = "privateMessage";
+	private static final String ALTER_BANK_FORWARD_MARKER = "::alterbankforward";
+	private static final int ALTER_WORLD_ID = 255;
 
 	private final Client client;
 	private final EventBus eventBus;
@@ -87,6 +89,11 @@ class ChatInputManager
 	private void runCommand()
 	{
 		String typedText = client.getVarcStrValue(VarClientStr.CHATBOX_TYPED_TEXT).substring(2); // strip ::
+		if (shouldForwardBankCommand(client.getWorld(), typedText))
+		{
+			client.setVarcStrValue(VarClientStr.CHATBOX_TYPED_TEXT, ALTER_BANK_FORWARD_MARKER);
+			return;
+		}
 
 		log.debug("Command: {}", typedText);
 
@@ -103,6 +110,11 @@ class ChatInputManager
 
 		CommandExecuted commandExecuted = new CommandExecuted(command, args);
 		eventBus.post(commandExecuted);
+	}
+
+	static boolean shouldForwardBankCommand(int worldId, String command)
+	{
+		return worldId == ALTER_WORLD_ID && "bank".equalsIgnoreCase(command);
 	}
 
 	private void handleInput(ScriptCallbackEvent event)

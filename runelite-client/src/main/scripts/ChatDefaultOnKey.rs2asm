@@ -935,6 +935,15 @@ LABEL761:
    jump                   LABEL789
 LABEL764:
    get_varc_string        335
+   sconst                 "::alterbankforward"
+   compare
+   iconst                 0
+   if_icmpne              ALTER_BANK_MARKER_NO_MATCH
+   sconst                 "::bank"
+   set_varc_string        335
+   jump                   LABEL778
+ALTER_BANK_MARKER_NO_MATCH:
+   get_varc_string        335
    sconst                 "::bank"
    iconst                 0
    string_indexof_string 
