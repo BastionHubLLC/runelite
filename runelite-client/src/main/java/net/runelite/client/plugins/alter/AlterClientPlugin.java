@@ -33,7 +33,6 @@ import net.runelite.api.Menu;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.Skill;
 import net.runelite.api.VarPlayer;
-import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.widgets.ComponentID;
 import net.runelite.api.widgets.Widget;
@@ -107,8 +106,7 @@ public class AlterClientPlugin extends Plugin
 		return -1;
 	}
 
-	@Subscribe
-	public void onGameTick(GameTick event)
+	private void logRegenDiagnosticsOnce()
 	{
 		if (loggedRegenDiagnostics || client.getGameState() != GameState.LOGGED_IN)
 		{
@@ -146,6 +144,8 @@ public class AlterClientPlugin extends Plugin
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
+		logRegenDiagnosticsOnce();
+
 		if (!isAlterWorld(client.getWorld()))
 		{
 			return;
