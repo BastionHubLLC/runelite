@@ -109,7 +109,7 @@ public class AlterClientPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		if (loggedRegenDiagnostics || !isAlterWorld(client.getWorld()))
+		if (loggedRegenDiagnostics || client.getWorld() <= 0)
 		{
 			return;
 		}
@@ -123,7 +123,9 @@ public class AlterClientPlugin extends Plugin
 			.findFirst()
 			.orElse(null);
 
-		log.info("Alter regen diagnostics: regenMeterLoaded={}, regenMeterEnabled={}, hpPercent={}, specPercent={}, hpCurrent={}, hpBase={}, specialEnergy={}, healthOrb={}, specialOrb={}",
+		log.info("RuneLite regen diagnostics: world={}, isAlterWorld={}, regenMeterLoaded={}, regenMeterEnabled={}, hpPercent={}, specPercent={}, hpCurrent={}, hpBase={}, specialEnergy={}, healthOrb={}, specialOrb={}",
+			client.getWorld(),
+			isAlterWorld(client.getWorld()),
 			regenMeter != null,
 			regenMeter != null && pluginManager.isPluginEnabled(regenMeter),
 			regenMeter == null ? null : regenMeter.getHitpointsPercentage(),
