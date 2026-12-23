@@ -27,6 +27,7 @@ package net.runelite.client.plugins.alter;
 import java.util.Set;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.ItemID;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuEntry;
@@ -109,7 +110,7 @@ public class AlterClientPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		if (loggedRegenDiagnostics || client.getWorld() <= 0)
+		if (loggedRegenDiagnostics || client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
 		}
