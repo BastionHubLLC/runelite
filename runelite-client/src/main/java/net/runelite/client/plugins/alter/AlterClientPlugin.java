@@ -30,10 +30,19 @@ import net.runelite.api.Client;
 import net.runelite.api.ItemID;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuEntry;
+import net.runelite.api.Skill;
+import net.runelite.api.VarPlayer;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.widgets.ComponentID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.regenmeter.RegenMeterPlugin;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @PluginDescriptor(
 	name = "Alter Server Support",
@@ -42,6 +51,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class AlterClientPlugin extends Plugin
 {
+	private static final Logger log = LoggerFactory.getLogger(AlterClientPlugin.class);
 	private static final int ALTER_WORLD_ID = 255;
 	private static final Set<Integer> REVERSION_AXES = Set.of(
 		ItemID.INFERNAL_AXE,
@@ -51,6 +61,11 @@ public class AlterClientPlugin extends Plugin
 
 	@Inject
 	private Client client;
+
+	@Inject
+	private PluginManager pluginManager;
+
+	private boolean loggedRegenDiagnostics;
 
 	static boolean isAlterWorld(int worldId)
 	{
@@ -89,6 +104,40 @@ public class AlterClientPlugin extends Plugin
 			}
 		}
 		return -1;
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		if (loggedRegenDiagnostics || !isAlterWorld(client.getWorld()))
+		{
+			return;
+		}
+
+		loggedRegenDiagnostics = true;
+		Widget healthOrb = client.getWidget(ComponentID.MINIMAP_HEALTH_ORB);
+		Widget specialOrb = client.getWidget(ComponentID.MINIMAP_SPEC_ORB);
+		RegenMeterPlugin regenMeter = pluginManager.getPlugins().stream()
+			.filter(RegenMeterPlugin.class::isInstance)
+			.map(RegenMeterPlugin.class::cast)
+			.findFirst()
+			.orElse(null);
+
+		log.info("Alter regen diagnostics: regenMeterLoaded={}, regenMeterEnabled={}, hpPercent={}, specPercent={}, hpCurrent={}, hpBase={}, specialEnergy={}, healthOrb={}, specialOrb={}",
+			regenMeter != null,
+			regenMeter != null && pluginManager.isPluginEnabled(regenMeter),
+			regenMeter == null ? null : regenMeter.getHitpointsPercentage(),
+			regenMeter == null ? null : regenMeter.getSpecialPercentage(),
+			client.getBoostedSkillLevel(Skill.HITPOINTS),
+			client.getRealSkillLevel(Skill.HITPOINTS),
+			client.getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT),
+			getWidgetStatus(healthOrb),
+			getWidgetStatus(specialOrb));
+	}
+
+	private static String getWidgetStatus(Widget widget)
+	{
+		return widget == null ? "missing" : "hidden=" + widget.isHidden() + ", bounds=" + widget.getBounds();
 	}
 
 	@Subscribe
