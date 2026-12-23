@@ -24,6 +24,10 @@
  */
 package net.runelite.client.plugins.alter;
 
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import javax.inject.Inject;
 import net.runelite.api.Client;
@@ -116,13 +120,28 @@ public class AlterClientPlugin extends Plugin
 		loggedRegenDiagnostics = true;
 		Widget healthOrb = client.getWidget(ComponentID.MINIMAP_HEALTH_ORB);
 		Widget specialOrb = client.getWidget(ComponentID.MINIMAP_SPEC_ORB);
+		List<Integer> rootWidgetIds = new ArrayList<>();
+		List<String> topRightTextWidgets = new ArrayList<>();
+		Set<Integer> visitedWidgetIds = new HashSet<>();
+		for (Widget root : client.getWidgetRoots())
+		{
+			if (root != null)
+			{
+				rootWidgetIds.add(root.getId());
+				collectTopRightTextWidgets(root, visitedWidgetIds, topRightTextWidgets);
+			}
+		}
+		int[] clientVarps = client.getVarps();
+		int[] serverVarps = client.getServerVarps();
 		RegenMeterPlugin regenMeter = pluginManager.getPlugins().stream()
 			.filter(RegenMeterPlugin.class::isInstance)
 			.map(RegenMeterPlugin.class::cast)
 			.findFirst()
 			.orElse(null);
 
-		log.info("RuneLite regen diagnostics: world={}, isAlterWorld={}, regenMeterLoaded={}, regenMeterEnabled={}, hpPercent={}, specPercent={}, hpCurrent={}, hpBase={}, specialEnergy={}, healthOrb={}, specialOrb={}",
+		log.info("RuneLite regen diagnostics: world={}, isAlterWorld={}, regenMeterLoaded={}, regenMeterEnabled={}, " +
+			"hpPercent={}, specPercent={}, hpCurrent={}, hpBase={}, specialEnergy={}, clientVarp300={}, " +
+			"serverVarp300={}, healthOrb={}, specialOrb={}, rootWidgetIds={}, topRightTextWidgets={}",
 			client.getWorld(),
 			isAlterWorld(client.getWorld()),
 			regenMeter != null,
@@ -132,8 +151,46 @@ public class AlterClientPlugin extends Plugin
 			client.getBoostedSkillLevel(Skill.HITPOINTS),
 			client.getRealSkillLevel(Skill.HITPOINTS),
 			client.getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT),
+			clientVarps.length > 300 ? clientVarps[300] : -1,
+			serverVarps.length > 300 ? serverVarps[300] : -1,
 			getWidgetStatus(healthOrb),
-			getWidgetStatus(specialOrb));
+			getWidgetStatus(specialOrb),
+			rootWidgetIds,
+			topRightTextWidgets);
+	}
+
+	private void collectTopRightTextWidgets(Widget widget, Set<Integer> visitedWidgetIds, List<String> textWidgets)
+	{
+		if (widget == null || textWidgets.size() >= 80 || !visitedWidgetIds.add(widget.getId()))
+		{
+			return;
+		}
+
+		Rectangle bounds = widget.getBounds();
+		String text = widget.getText();
+		if (bounds != null && bounds.x + bounds.width >= client.getCanvasWidth() / 2 &&
+			bounds.y < 240 && text != null && !text.isBlank())
+		{
+			textWidgets.add("id=" + widget.getId() + ", text=" + text + ", bounds=" + bounds);
+		}
+
+		collectTopRightTextWidgets(widget.getChildren(), visitedWidgetIds, textWidgets);
+		collectTopRightTextWidgets(widget.getDynamicChildren(), visitedWidgetIds, textWidgets);
+		collectTopRightTextWidgets(widget.getStaticChildren(), visitedWidgetIds, textWidgets);
+		collectTopRightTextWidgets(widget.getNestedChildren(), visitedWidgetIds, textWidgets);
+	}
+
+	private void collectTopRightTextWidgets(Widget[] widgets, Set<Integer> visitedWidgetIds, List<String> textWidgets)
+	{
+		if (widgets == null)
+		{
+			return;
+		}
+
+		for (Widget widget : widgets)
+		{
+			collectTopRightTextWidgets(widget, visitedWidgetIds, textWidgets);
+		}
 	}
 
 	private static String getWidgetStatus(Widget widget)
